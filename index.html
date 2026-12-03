@@ -72,7 +72,7 @@ td input{width:56px}
 <button data-t="free" aria-selected="false">Free play (Plan B)</button>
 <button data-t="gear" aria-selected="false">Equipment playbook</button>
 <button data-t="teams" aria-selected="false">Team builder</button>
-<button data-t="score" aria-selected="false">Scores</button>
+<button data-t="score" aria-selected="false">Tournaments</button>
 </nav></div></header>
 
 <main>
@@ -182,10 +182,15 @@ td input{width:56px}
 </div></section>
 
 <section class="band" id="score" hidden><div class="wrap">
-<h2>Round robin and standings</h2>
-<div class="row"><label for="ev">Event</label><select id="ev"><option>Flag football 7v7</option><option>Basketball 3v3</option></select>
-<span class="note">Scores save on this device only.</span></div>
-<div class="grid2"><div class="card scroll" id="games"></div><div class="card scroll" id="table"></div></div>
+<h2>Tournaments (round robin)</h2>
+<p class="note">Run as many brackets at once as you need: Madden, 2K, flag football, 3v3 boys, 3v3 girls. Each one keeps its own schedule and standings. Saved on this device.</p>
+<div class="row" id="ttabs"></div>
+<details id="newt"><summary><b>+ New tournament</b></summary>
+<div class="row"><label for="tn">Name</label><input id="tn" placeholder="Madden 1v1"></div>
+<div class="row"><label for="tsrc">Players or teams</label><select id="tsrc"><option value="teams">Teams from Team builder</option><option value="kids">Kids in the Playing list (1v1)</option><option value="type">Type names</option></select></div>
+<textarea id="tlist" placeholder="One player or team per line" hidden></textarea>
+<div class="row"><button class="btn" id="tmake">Create tournament</button><span id="tmsg" class="note"></span></div></details>
+<div id="tbody"></div>
 </div></section>
 </main>
 
@@ -229,19 +234,28 @@ function make(){
  $('msg').textContent=`${kids.length} students, ${teams.length} teams. Scores reset.`;renderTeams()}
 function renderTeams(){$('out').innerHTML=st.teams.map(t=>`<div class="team" style="--c:${t.c}"><h3>${esc(t.name)}</h3><ol>${t.m.map(k=>`<li>${esc(k.n)} <span class="note">${esc(k.g)}</span></li>`).join('')}</ol></div>`).join('')}
 $('make').onclick=make;$('shuf').onclick=make;
-function rounds(n){const ids=[...Array(n).keys()];if(n%2)ids.push(-1);const R=[];const m=ids.length;for(let r=0;r<m-1;r++){const g=[];for(let i=0;i<m/2;i++){const a=ids[i],b=ids[m-1-i];if(a>=0&&b>=0)g.push([a,b])}R.push(g);ids.splice(1,0,ids.pop())}return R}
+function rounds(n){const ids=[...Array(n).keys()];if(n%2)ids.push(-1);const R2=[];const m=ids.length;for(let r=0;r<m-1;r++){const g=[];for(let i=0;i<m/2;i++){const a=ids[i],b=ids[m-1-i];if(a>=0&&b>=0)g.push([a,b])}R2.push(g);ids.splice(1,0,ids.pop())}return R2}
+st.tours=st.tours||[];
+$('tsrc').onchange=()=>{$('tlist').hidden=$('tsrc').value!=='type'};
+$('tmake').onclick=()=>{const src=$('tsrc').value;let P=[];
+ if(src==='teams')P=st.teams.map(t=>({n:t.name,c:t.c}));
+ if(src==='kids')P=Object.entries(R.kids).filter(([n,k])=>k.p).map(([n],i)=>({n,c:C[i%C.length][1]}));
+ if(src==='type')P=$('tlist').value.split('\n').map(x=>x.trim()).filter(Boolean).map((n,i)=>({n,c:C[i%C.length][1]}));
+ if(P.length<2){$('tmsg').textContent='Need at least 2 players or teams.';return}
+ const t={id:Date.now(),name:$('tn').value.trim()||('Tournament '+(st.tours.length+1)),P,sc:{}};st.tours.push(t);st.cur=t.id;save();$('tn').value='';$('tlist').value='';$('newt').open=false;$('tmsg').textContent='';renderScore()};
 function renderScore(){
- const T=st.teams,ev=$('ev').value;
- if(T.length<2){$('games').innerHTML='<p>Make teams first in Team builder.</p>';$('table').innerHTML='';return}
- const sc=st.scores[ev]=st.scores[ev]||{};
- $('games').innerHTML=rounds(T.length).map((g,r)=>`<h3>Round ${r+1}</h3><table>${g.map(([a,b])=>{const k=a+'-'+b,v=sc[k]||['',''];return `<tr><td><span class="pill" style="--c:${T[a].c}"></span>${esc(T[a].name)}</td><td><input inputmode="numeric" aria-label="score" data-k="${k}" data-i="0" value="${esc(v[0])}"></td><td><input inputmode="numeric" aria-label="score" data-k="${k}" data-i="1" value="${esc(v[1])}"></td><td><span class="pill" style="--c:${T[b].c}"></span>${esc(T[b].name)}</td></tr>`}).join('')}</table>`).join('');
- $('games').querySelectorAll('input').forEach(i=>i.oninput=()=>{const v=sc[i.dataset.k]=sc[i.dataset.k]||['',''];v[+i.dataset.i]=i.value.replace(/\D/g,'');save();table()});
- table()}
-function table(){const T=st.teams,ev=$('ev').value,sc=st.scores[ev]||{};const S=T.map((t,i)=>({i,w:0,l:0,t:0,pf:0,pa:0}));
- Object.entries(sc).forEach(([k,v])=>{if(v[0]===''||v[1]==='')return;const [a,b]=k.split('-').map(Number),x=+v[0],y=+v[1];if(!S[a]||!S[b])return;S[a].pf+=x;S[a].pa+=y;S[b].pf+=y;S[b].pa+=x;if(x>y){S[a].w++;S[b].l++}else if(y>x){S[b].w++;S[a].l++}else{S[a].t++;S[b].t++}});
- S.forEach(s=>s.p=s.w*3+s.t);S.sort((a,b)=>b.p-a.p||(b.pf-b.pa)-(a.pf-a.pa));
- $('table').innerHTML=`<h3>${esc(ev)} standings</h3><table><tr><th>Team</th><th>W</th><th>L</th><th>T</th><th>+/-</th><th>Pts</th></tr>${S.map(s=>`<tr><td><span class="pill" style="--c:${T[s.i].c}"></span>${esc(T[s.i].name)}</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.pf-s.pa}</td><td><b>${s.p}</b></td></tr>`).join('')}</table>`}
-$('ev').onchange=renderScore;
+ $('ttabs').innerHTML=st.tours.map(t=>`<button class="gt ${t.id===st.cur?'on':''}" data-id="${t.id}" style="min-width:0;padding:0 14px">${esc(t.name)}</button>`).join('')||'<span class="note">No tournaments yet. Tap + New tournament.</span>';
+ $('ttabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{st.cur=+b.dataset.id;save();renderScore()});
+ const t=st.tours.find(x=>x.id===st.cur)||st.tours[0];if(!t){$('tbody').innerHTML='';return}st.cur=t.id;
+ const T=t.P,sc=t.sc,RR=rounds(T.length);
+ $('tbody').innerHTML=`<div class="grid2" style="margin-top:12px"><div class="card scroll">${RR.map((g,r)=>`<h3>Round ${r+1}</h3><table>${g.map(([a,b])=>{const k=a+'-'+b,v=sc[k]||['',''];return `<tr><td><span class="pill" style="--c:${T[a].c}"></span>${esc(T[a].n)}</td><td><input inputmode="numeric" aria-label="score" data-k="${k}" data-i="0" value="${esc(v[0])}"></td><td><input inputmode="numeric" aria-label="score" data-k="${k}" data-i="1" value="${esc(v[1])}"></td><td><span class="pill" style="--c:${T[b].c}"></span>${esc(T[b].n)}</td></tr>`}).join('')}</table>`).join('')}</div><div class="card scroll" id="table"></div></div><div class="row"><button class="chip" id="tdel">Delete this tournament</button><span class="note" id="tdq"></span></div>`;
+ $('tbody').querySelectorAll('input').forEach(i=>i.oninput=()=>{const v=sc[i.dataset.k]=sc[i.dataset.k]||['',''];v[+i.dataset.i]=i.value.replace(/\D/g,'');save();table(t)});
+ let arm=false;$('tdel').onclick=()=>{if(!arm){arm=true;$('tdq').textContent='Tap again to delete '+t.name;return}st.tours=st.tours.filter(x=>x!==t);st.cur=st.tours[0]&&st.tours[0].id;save();renderScore()};
+ table(t)}
+function table(t){const T=t.P,sc=t.sc;const S=T.map((x,i)=>({i,w:0,l:0,t:0,pf:0,pa:0,gp:0}));
+ Object.entries(sc).forEach(([k,v])=>{if(v[0]===''||v[1]==='')return;const [a,b]=k.split('-').map(Number),x=+v[0],y=+v[1];if(!S[a]||!S[b])return;S[a].gp++;S[b].gp++;S[a].pf+=x;S[a].pa+=y;S[b].pf+=y;S[b].pa+=x;if(x>y){S[a].w++;S[b].l++}else if(y>x){S[b].w++;S[a].l++}else{S[a].t++;S[b].t++}});
+ S.forEach(s=>s.p=s.w*3+s.t);S.sort((a,b)=>b.p-a.p||(b.pf-b.pa)-(a.pf-a.pa)||b.pf-a.pf);
+ $('table').innerHTML=`<h3>${esc(t.name)} standings</h3><table><tr><th>#</th><th>Name</th><th>GP</th><th>W</th><th>L</th><th>T</th><th>+/-</th><th>Pts</th></tr>${S.map((s,r)=>`<tr><td>${r+1}</td><td><span class="pill" style="--c:${T[s.i].c}"></span>${esc(T[s.i].n)}</td><td>${s.gp}</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.pf-s.pa}</td><td><b>${s.p}</b></td></tr>`).join('')}</table><p class="note">Win 3, tie 1. Ties broken by +/- then points scored. Top 2 meet in the final.</p>`}
 const mapEl=$('map');
 function draw(){}
 const pin=(n,x,y,c)=>`<circle cx="${x}" cy="${y}" r="26" fill="${c}" stroke="#fff" stroke-width="5"/><text x="${x}" y="${y+10}" text-anchor="middle" class="pn">${n}</text>`;
